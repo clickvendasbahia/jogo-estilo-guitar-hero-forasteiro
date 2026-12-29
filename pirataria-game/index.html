@@ -30,13 +30,14 @@ fieldset{border:0;padding:0;margin:10px 0}legend{padding:0;font-weight:700}
 .rng{display:grid;grid-template-columns:auto minmax(0,1fr) 62px;gap:10px;align-items:center;min-height:44px}input[type=range]{width:100%;accent-color:var(--l0)}
 [hidden]{display:none!important}
 dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}dd{margin:0;font:400 25px/1.2 var(--fd)}
+#snd{position:absolute;left:14px;bottom:max(14px,env(safe-area-inset-bottom,0px));background:var(--l0)}
 #skip{position:absolute;right:14px;bottom:max(14px,env(safe-area-inset-bottom,0px));background:var(--paper)}
 .tix{display:grid;place-items:center;min-height:48px;margin:10px 0;background:var(--l1);border:3px solid var(--bg);color:var(--bg);font-weight:700;text-decoration:none}
 .tix:focus-visible{outline:4px solid var(--l0);outline-offset:2px}
 </style></head><body>
 <div id="game"><canvas id="cv" aria-label="Pista do jogo"></canvas>
 <div id="hud" hidden><div><b id="pts">0</b><span id="mul">1x</span></div><div><button id="boost" hidden>Especial</button> <button id="pause">Pausar</button></div></div>
-<button id="skip" hidden>Pular abertura</button>
+<button id="snd" hidden>Ligar o som</button><button id="skip" hidden>Pular abertura</button>
 <div id="menu" hidden><div class="card">
 <section id="home"><img src="img/faixa.png" alt="Pirataria Fest"><h1>Pirataria Game</h1><p class="when">29/01/27, Largo Tereza Batista, Pelourinho</p>
 <fieldset><legend>Ritmo</legend><div class="seg"><label><input type="radio" name="rt" id="rt0" value="0" checked>Samba-reggae</label><label><input type="radio" name="rt" id="rt1" value="1">Ijexá</label><label><input type="radio" name="rt" id="rt2" value="2">Samba de roda</label></div></fieldset>
@@ -45,7 +46,7 @@ dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12p
 <button id="play" class="go">Tocar</button>
 <div class="row"><button id="rec">Modo gravação</button><label class="file"><span>Usar minha música</span><input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a"></label></div>
 <a class="tix" href="https://piratariafest.vercel.app/" target="_blank" rel="noopener">Garantir ingresso</a><p>Bata no instrumento quando a nota chegar: toque nele ou use D F J K. Rastro comprido: segure até o fim.</p>
-<label class="rng"><span>Atraso do som</span><input id="off" type="range" min="-150" max="300" step="10" value="0"><output id="offv">0 ms</output></label></section>
+<div class="row"><button id="test">Testar o som</button></div><p id="testm" role="status"></p><label class="rng"><span>Atraso do som</span><input id="off" type="range" min="-150" max="300" step="10" value="0"><output id="offv">0 ms</output></label></section>
 <section id="pz" hidden><h1>Pausado</h1><div class="row"><button id="cont" class="go">Continuar</button></div><div class="row"><button id="quit">Sair</button></div></section>
 <section id="res" hidden><img src="img/faixa.png" alt="Pirataria Fest"><h1 id="rt"></h1><dl><div><dt>Pontos</dt><dd id="r1"></dd></div><div><dt>Acertos</dt><dd id="r2"></dd></div><div><dt>Maior combo</dt><dd id="r3"></dd></div></dl><p id="rb"></p><button id="again" class="go">Tocar de novo</button><a class="tix" href="https://piratariafest.vercel.app/" target="_blank" rel="noopener">Garantir ingresso</a><div class="row"><button id="home2">Trocar ritmo</button><button id="seei">Ver abertura</button></div></section>
 </div></div></div>
@@ -66,7 +67,16 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('tdl-'+k))??d}c
 {const s=getComputedStyle(document.documentElement);for(const k of['bg','paper','ink','l0','l1','l2','l3','fd'])C[k]=s.getPropertyValue('--'+k).trim()}
 document.fonts?.load("20px 'Alfa Slab One'").catch(()=>{});
 const ro=new ResizeObserver(()=>{const d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)});ro.observe(cv);
-function audio(){if(!ac){ac=new(window.AudioContext||webkitAudioContext)();gain=ac.createGain();an=ac.createAnalyser();an.fftSize=256;gain.connect(an);an.connect(ac.destination)}ac.resume().catch(()=>{});return ac}
+// Som: precisa nascer dentro de um toque. No iPhone, pede o canal de mídia para tocar mesmo com a chave no silencioso
+let keep=null;
+function silentWav(){const n=4410,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8820,true);v.setUint32(28,8820,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function audio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ if(!ac){ac=new(window.AudioContext||webkitAudioContext)();gain=ac.createGain();an=ac.createAnalyser();an.fftSize=256;const up=ac.createGain(),hp=ac.createBiquadFilter(),co=ac.createDynamicsCompressor();up.gain.value=1.7;hp.type='peaking';hp.frequency.value=1500;hp.Q.value=.6;hp.gain.value=5;co.threshold.value=-14;co.ratio.value=8;co.attack.value=.004;co.release.value=.15;gain.connect(an);gain.connect(up);up.connect(hp);hp.connect(co);co.connect(ac.destination);ac.onstatechange=regain}
+ if(!keep&&!navigator.audioSession&&(/iP(hone|ad|od)/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){keep=new Audio(silentWav());keep.loop=true}
+ keep?.play().catch(()=>{});if(ac.state!=='running'){ac.resume().catch(()=>{});const x=ac.createBufferSource();x.buffer=ac.createBuffer(1,1,22050);x.connect(ac.destination);x.start()}return ac}
+// Se o navegador liberar o som no meio da partida, a música entra no ponto certo
+function regain(){if(ac.state!=='running'||state!=='play'||!S?.silent)return;const t=now();stop();src=ac.createBufferSource();src.buffer=buf;src.connect(gain);S.at=ac.currentTime-t;S.silent=false;if(t<0)src.start(S.at);else src.start(0,Math.min(t,buf.duration))}
+addEventListener('pointerdown',()=>{if(ac&&ac.state!=='running'&&state!=='pause')audio()},true);
 
 // Encontra as batidas: energia em 4 faixas, subida brusca, pico local
 function analyse(b){
@@ -177,12 +187,13 @@ function finish(){state='menu';stop();const p=S.n.length?S.hit/S.n.length:0,k='b
  $('rb').textContent=S.auto?'Partida automática, não conta como recorde.':S.pts>b?'Novo recorde neste ritmo.':'Seu recorde neste ritmo: '+b.toLocaleString('pt-BR')+'.';if(!S.auto&&S.pts>b)store.set(k,S.pts);show('res')}
 // Abertura: 15 s com os dados da festa, sem preços; no modo gravação emenda na partida
 const IDUR=15400,LINE=['DJ RAÍZ','JAPA SYSTEM','DJ PUREZA','ÁGATHA MACÊDO','DJ BADOOG','CRIX','ARYGIL','DJ BRANCO','ROSA LABAREDA','MESTRE JACKSON','JADE LU'];let I=null;
-async function intro(rec){if(state==='wait'||state==='intro')return;stop();if(rec){state='wait';audio();$('rec').textContent='Preparando…';if(!loading)prep();await loading;$('rec').textContent='Modo gravação';state='menu';if(!buf)return;
+async function intro(rec,snd=rec){if(state==='wait'||state==='intro')return;stop();if(snd){state='wait';audio();$('rec').textContent='Preparando…';if(!loading)prep();await loading;$('rec').textContent='Modo gravação';state='menu';if(!buf){if(!rec)show('home');return}
   await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,700))]);src=ac.createBufferSource();src.buffer=buf;src.connect(gain);const a=ac.currentTime,v=gain.gain;v.cancelScheduledValues(0);v.setValueAtTime(1,a);v.setValueAtTime(1,a+IDUR/1000-.8);v.linearRampToValueAtTime(0,a+IDUR/1000);src.start(a,Math.min(5,buf.duration/4))}
- I={t0:performance.now(),rec};state='intro';show(null);$('hud').hidden=true;$('skip').hidden=!!rec}
+ I={t0:performance.now(),rec};state='intro';show(null);$('hud').hidden=true;$('skip').hidden=!!rec;$('snd').hidden=!!snd}
 function introEnd2(){if(I)I.rec=false;introEnd()}
-function introEnd(){const rec=I?.rec;I=null;state='menu';$('skip').hidden=true;stop();if(rec)start(true);else show('home')}
-$('skip').onclick=introEnd;$('seei').onclick=()=>intro(false);
+function introEnd(){const rec=I?.rec;I=null;state='menu';$('skip').hidden=$('snd').hidden=true;stop();if(rec)start(true);else show('home')}
+$('skip').onclick=introEnd;$('seei').onclick=()=>intro(false,true);$('snd').onclick=()=>{I=null;state='menu';intro(false,true)};
+$('test').onclick=async()=>{const a=audio();$('testm').textContent='Tocando…';if(!smp)await samples();await Promise.race([a.resume().catch(()=>{}),new Promise(r=>setTimeout(r,700))]);if(a.state!=='running'){$('testm').textContent='O navegador bloqueou o som. Toque de novo ou abra no Chrome ou Safari.';return}gain.gain.cancelScheduledValues(0);gain.gain.value=1;[1,2,4,1,2].forEach((n,i)=>{const x=a.createBufferSource();x.buffer=smp[n];x.connect(gain);x.start(a.currentTime+i*.2)});$('testm').textContent='Não ouviu? Aumente o volume de mídia, tire o celular do silencioso e desligue o Bluetooth. Se abriu pelo WhatsApp ou Instagram, abra no Chrome ou Safari.'};
 let auto0=false;$('rec').onclick=()=>{auto0=true;intro(true)};$('play').onclick=()=>start(auto0=false);$('again').onclick=()=>auto0?intro(true):start(false);$('pause').onclick=pause;$('cont').onclick=resume;$('boost').onclick=boost;
 $('quit').onclick=()=>{state='menu';stop();ac.resume();show('home')};$('home2').onclick=()=>show('home');
 const lane=e=>{const k=e.key.toLowerCase();return Math.max(KEYS.indexOf(k),ARR.indexOf(k))};
@@ -269,7 +280,7 @@ function drawIntro(e,ms){const cx=W/2,T=[0,1700,4000,5700,7500,11000,13400,IDUR]
   txt('PIRATARIA GAME',H*.42-q*1.05,U*.1,C.ink,0);txt('AGORA É COM VOCÊ!',H*.42+q*1.1,U*.085,C.l1,850)}
  g.restore();g.fillStyle=C.bg;g.fillRect(0,0,W*Math.min(1,e/IDUR),5)}
 function paperBand(y,h,u){const z=calm?1:Math.max(0,Math.min(1,u/220));if(z)paper(W/2-W/2*z,y-h/2,W*z,h)}
-function draw(){requestAnimationFrame(draw);if(!W)return;const ms=performance.now();if(state==='intro'){const e=ms-I.t0;if(e<IDUR){drawIntro(e,ms);return}introEnd();if(state==='intro')return}
+function draw(){requestAnimationFrame(draw);if(!W)return;const ms=performance.now();if(state==='wait'&&!$('menu').hidden===false&&$('hud').hidden){paper(0,0,W,H);return}if(state==='intro'){const e=ms-I.t0;if(e<IDUR){drawIntro(e,ms);return}introEnd();if(state==='intro')return}
  let bass=0;if(an&&state==='play'){an.getByteFrequencyData(bins);bass=(bins[0]+bins[1])/510}
  const playing=state==='play'||state==='pause',t=playing?now():0,on=playing&&t<S.bt,se=playing?ms-S.sp:9e9,w=geo(),cx=W/2;
  if(state==='play'){if(S.auto){for(let i=S.i;i<S.n.length&&S.n[i].t<=t;i++)if(!S.n[i].s)hit(S.n[i].l);if(S.en>=20)boost()}sustain(t)}
@@ -287,7 +298,7 @@ function draw(){requestAnimationFrame(draw);if(!W)return;const ms=performance.no
   g.fillStyle=C.l0;g.fillRect(0,0,W*Math.max(0,Math.min(1,t/buf.duration)),5);
   g.textAlign='center';g.lineJoin='round';g.lineWidth=9;g.strokeStyle=C.bg;g.fillStyle=C.ink;const put=(s,f,y)=>{g.font=`${f}px ${C.fd}`;g.strokeText(s,cx,y);g.fillText(s,cx,y)};
   if(t<0)put(Math.ceil(-t),Math.min(90,W*.2),H*.45);else if(se>2400&&ms-say.t<(say.s.endsWith('!')?900:450))put(say.s,Math.min(44,W*.085),H*.45);
-  if(S.silent)put('Som bloqueado: saia e toque de novo',Math.min(20,W*.045),H*.36);
+  if(S.silent)put('Sem som: toque na tela para liberar',Math.min(20,W*.045),H*.36);
   if(state==='play'&&t>buf.duration-.2)finish()}
  fx=fx.filter(f=>ms-f.t<320);for(const f of fx){const k=(ms-f.t)/320,x=cx+(f.l-1.5)*w.b/4,q=w.b/4;g.globalAlpha=1-k;g.strokeStyle=C['l'+f.l];g.lineWidth=7*(1-k)+1;g.beginPath();g.arc(x,w.y1,q*(.48+k*.3),0,7);g.stroke();for(let i=0;i<8;i++){const a=Math.PI+i/7*Math.PI;oval(x+Math.cos(a)*q*(.4+k*.5),w.y1+Math.sin(a)*q*(.4+k*.6),q*.06*(1-k),i%2?C.l0:C.l1,1)}g.globalAlpha=1}
  g.restore()}
